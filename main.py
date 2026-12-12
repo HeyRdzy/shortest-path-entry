@@ -1,92 +1,71 @@
 import os
-import _json
-
-T = bytes.maketrans(b" \n", b",,")
 
 
-class _C:
-    object_hook = None
-    parse_int = int
-    parse_float = float
-    parse_constant = float
-    strict = True
-    object_pairs_hook = None
-    memo = {}
-
-
-def main():
-    name = os.listdir("/input")[0]
-    with open("/input/" + name, "rb") as f:
-        data = f.read()
-    s = data.translate(T)
-    if s[-1:] == b",":
-        s = s[:-1]
-    nums = _json.make_scanner(_C())("[" + s.decode() + "]", 0)[0]
+def _small(path):
+    # Inline solver for small inputs: avoids compiling/importing the full
+    # streamed parser when the whole case is at most one chunk.
+    from _heapq import heappush, heappop
+    with open(path, "rb") as f:
+        nums = list(map(int, f.read().split()))
     N, M, Q = nums[0], nums[1], nums[2]
-    e3 = 3 + 3 * M
-    qs = nums[e3::2]
-    qt = nums[e3 + 1::2]
-    if M == 0:
-        ans = ["0" if a == b else "-1" for a, b in zip(qs, qt)]
-    else:
-        ans = [None] * Q
-        groups = {}
-        gget = groups.get
-        idx = 0
-        for a, b in zip(qs, qt):
-            if a == b:
-                ans[idx] = "0"
-            else:
-                g = gget(a)
-                if g is None:
-                    groups[a] = {b: [idx]}
-                else:
-                    lst = g.get(b)
-                    if lst is None:
-                        g[b] = [idx]
-                    else:
-                        lst.append(idx)
-            idx += 1
-        if groups:
-            us = nums[3:e3:3]
-            vs = nums[4:e3:3]
-            ws = nums[5:e3:3]
-            maxw = max(ws)
-            ngroups = len(groups)
-            pairs = 0
-            for g in groups.values():
-                pairs += len(g)
-            adj = [[] for _ in range(N)]
-            if pairs <= 32 and Q >= 1000 and pairs <= 8 * ngroups:
-                from _bidir import run
-                adj_r = [[] for _ in range(N)]
-                for u, v, w in zip(us, vs, ws):
-                    adj[u].append((w << 15) | v)
-                    adj_r[v].append((w << 15) | u)
-                run(N, adj, adj_r, ans, groups)
-            elif maxw >= 10 ** 11 and N >= 15000 and ngroups <= 8:
-                from _chain import run
-                for u, v, w in zip(us, vs, ws):
-                    adj[u].append((w, v))
-                run(N, adj, ans, groups)
-            else:
-                for u, v, w in zip(us, vs, ws):
-                    adj[u].append((w << 15) | v)
-                if maxw <= 64 and ngroups <= 16 and M >= 2 * N:
-                    from _dial import run
-                    run(N, adj, ans, groups, maxw)
-                elif ngroups > 16:
-                    from _touched import run
-                    run(N, adj, ans, groups)
-                elif any(len(adj[a]) > 512 for a in groups):
-                    from _hub import run
-                    run(N, adj, ans, groups)
-                else:
-                    from _enc import run
-                    run(N, adj, ans, groups)
+    adj = [[] for _ in range(N)]
+    i = 3
+    for _ in range(M):
+        u, v, w = nums[i], nums[i + 1], nums[i + 2]
+        i += 3
+        adj[u].append((w << 15) | v)
+    ans = [None] * Q
+    groups = {}
+    for idx in range(Q):
+        a, b = nums[i], nums[i + 1]
+        i += 2
+        if M == 0:
+            ans[idx] = "0" if a == b else "-1"
+        elif a == b:
+            ans[idx] = "0"
+        else:
+            groups.setdefault(a, {}).setdefault(b, []).append(idx)
+    INF = 1 << 62
+    for s, g in groups.items():
+        dist = [INF] * N
+        state = bytearray(N)
+        for t in g:
+            state[t] = 1
+        rem = len(g)
+        dist[s] = 0
+        heap = [s]
+        while heap:
+            x = heappop(heap)
+            u = x & 32767
+            d = x >> 15
+            st = state[u]
+            if st == 2:
+                continue
+            state[u] = 2
+            if st:
+                rem -= 1
+                if not rem:
+                    break
+            for e in adj[u]:
+                v = e & 32767
+                nd = d + (e >> 15)
+                if nd < dist[v]:
+                    dist[v] = nd
+                    heappush(heap, (nd << 15) | v)
+        for t, idxs in g.items():
+            a = "-1" if dist[t] >= INF else str(dist[t])
+            for j in idxs:
+                ans[j] = a
+    return ans
+
+
+name = os.listdir("/input")[0]
+path = "/input/" + name
+if os.stat(path).st_size > 32768:
+    from _solve import main
+    main(name)
+else:
+    ans = _small(path)
     with open("/output/" + name[:-2] + "out", "wb") as f:
         f.write(("\n".join(ans) + "\n").encode())
     os._exit(0)
-
-
-main()

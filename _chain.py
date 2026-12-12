@@ -19,8 +19,9 @@ def run(N, adj, ans, groups, push=heappush, pop=heappop, INF=1 << 62):
                     break
             bd = -1
             bv = -1
-            for w, v in adj[u]:
-                nd = d + w
+            for e in adj[u]:
+                v = e & 32767
+                nd = d + (e >> 15)
                 if nd < dist[v]:
                     dist[v] = nd
                     if bd < 0 or nd < bd:
